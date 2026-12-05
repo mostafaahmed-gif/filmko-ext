@@ -172,9 +172,13 @@ function push(msg) {
   const links = [];
   for (const p of parts) { const e = state[p.sha]; if (!e) continue; if (e.url) links.push({ p, e, k: -1 }); else (e.pieces || []).forEach((x, k) => { if (x) links.push({ p, e, k }); }); }
   const chkOf = (l) => (l.k < 0 ? l.e.chk : (l.e.pieces[l.k] || {}).chk) || 0;
-  links.sort((a, b) => chkOf(a) - chkOf(b)); links.length = Math.min(links.length, 40); // oldest-checked first: whole set is covered over a few hours, without hammering the hosts
+  const LIVE_MAX = parseInt(process.env.EXT_LIVE_MAX || "150", 10);           // كام رابط يتفحص في التشغيل
+  const LIVE_FRESH = (parseInt(process.env.EXT_LIVE_FRESH_HOURS || "6", 10)) * 3600000; // اللي اتفحص قريب ما يتفحصش تاني
+  const freshCut = Date.now() - LIVE_FRESH;
+  links.sort((a, b) => chkOf(a) - chkOf(b));
+  const stale = links.filter((l) => chkOf(l) < freshCut); stale.length = Math.min(stale.length, LIVE_MAX);
   let i0 = 0;
-  await Promise.all(Array.from({ length: 4 }, async () => { for (;;) { const l = links[i0++]; if (!l) return;
+  await Promise.all(Array.from({ length: 4 }, async () => { for (;;) { const l = stale[i0++]; if (!l) return;
     const url = l.k < 0 ? l.e.url : l.e.pieces[l.k].url; const sz = l.k < 0 ? l.p.size : psize(l.p.size, l.k, pieceOf(l.e));
     const hk = await headOk(url, sz); if (hk === true) { if (l.k < 0) l.e.chk = Date.now(); else l.e.pieces[l.k].chk = Date.now(); } if (hk === false) { status.reuploaded++; if (l.k < 0) delete state[l.p.sha]; else l.e.pieces[l.k] = null; } } }));
   state._bundles = state._bundles || {};
@@ -201,7 +205,7 @@ function push(msg) {
     }
   } catch (e) { status.errs["bundle " + String(e.message).slice(0, 40)] = 1; }
   };
-  console.log("liveness done, reuploaded", status.reuploaded, "links", links.length); await doBundles(); console.log("bundles", Object.keys(state._bundles).length); save(state, status); push("ext bundles");
+  console.log("liveness done, reuploaded", status.reuploaded, "links", stale.length, "cap", LIVE_MAX, "all", links.length); await doBundles(); console.log("bundles", Object.keys(state._bundles).length); save(state, status); push("ext bundles");
   // 2) upload what is missing
   const complete = (p) => { const e = state[p.sha]; return !!e && (e.url || (e.pieces && e.pieces.length === npieces(p.size, pieceOf(e)) && e.pieces.every(Boolean))); };
   const todo = parts.filter((p) => !complete(p));
