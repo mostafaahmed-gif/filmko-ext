@@ -173,11 +173,18 @@ function push(msg) {
   // الترتيب: تقدم متساوي لكل قسم (عمل رقم 1 في كل قسم، ثم رقم 2...) والمنشور الأول جوه نفس الرتبة.
   // قبل كده المنشور كان بيسبق كل حاجة، فقسم كامل (fo_series) كان واقف في آخر الطابور.
   // ترتيب على مستوى الجزء: جزء رقم 1 في كل الأقسام، ثم جزء رقم 2... فمفيش قسم بيقف مستني قسم تاني يخلص عمله
-  parts.sort((a, b) => ((a.i || 0) - (b.i || 0))
+  let state = {}; try { state = JSON.parse(fs.readFileSync("backups/ext-state.json", "utf8")); } catch (e) {}
+  // الأولوية: العمل الأقرب للاكتمال الأول — العمل مايتفرجش عليه غير لما كل أجزاءه تبقى بره.
+  // ده بيخلي أعمال كاملة تخلص بدري بدل ما كل الأعمال تتحرك مع بعض ومايخلصش ولا عمل.
+  const pieceOf0 = (e) => (e && e.piece) || LEGACY_PIECE;
+  const donePart = (p) => { const e = state[p.sha]; if (!e) return false; if (e.url) return true;
+    const pc = pieceOf0(e); const n = Math.ceil(p.size / pc); const pcs = e.pieces || []; return pcs.length >= n && pcs.slice(0, n).every(Boolean); };
+  const missing = {}; for (const p of parts) if (!donePart(p)) missing[p.work] = (missing[p.work] || 0) + 1;
+  parts.sort((a, b) => ((missing[a.work] || 0) - (missing[b.work] || 0))
+    || ((a.i || 0) - (b.i || 0))
     || (secWork[secOf(a.work)][a.work] - secWork[secOf(b.work)][b.work])
     || (secIdx[secOf(a.work)] - secIdx[secOf(b.work)])
     || ((isPub(b.work) ? 1 : 0) - (isPub(a.work) ? 1 : 0)));
-  let state = {}; try { state = JSON.parse(fs.readFileSync("backups/ext-state.json", "utf8")); } catch (e) {}
   const status = { at: Date.now(), total: parts.length, bytes: parts.reduce((a, p) => a + p.size, 0), hosts: names, ok: 0, reuploaded: 0, failed: 0, errs: {}, hostFail: {} };
   // 1) hourly liveness: HEAD every recorded link (single legacy link or pieces), forget dead ones
   const links = [];
