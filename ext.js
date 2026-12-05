@@ -95,6 +95,12 @@ const HOSTS = {
   cnet: { disabled: true, limit: 2, up: async (b64) => {
     const r = await fetch("https://paste.c-net.org/", { method: "POST", headers: UA, body: b64 });
     const u = (await r.text()).trim(); if (!r.ok || !u.startsWith("https://paste.c-net.org/")) throw new Error("cnet " + r.status); return u; } },
+  filebin: { limit: 4, up: async (b64, name) => {
+    const bin = process.env.EXT_BIN || "filmko-ext";
+    const fn = name + ".txt";
+    const r = await fetch(`https://filebin.net/${bin}/${encodeURIComponent(fn)}`, { method: "POST", headers: { ...UA, "Content-Type": "application/octet-stream" }, body: b64 });
+    if (!r.ok) throw new Error("filebin " + r.status);
+    return `https://filebin.net/${bin}/${fn}`; } },
   pomf: { limit: 6, up: async (b64, name) => {
     const fd = new FormData(); fd.append("files[]", new Blob([b64]), name + ".txt");
     const r = await fetch("https://pomf.lain.la/upload.php", { method: "POST", headers: UA, body: fd });
@@ -114,6 +120,9 @@ const b64len = (n) => Math.ceil(n / 3) * 4;
 // true = link serves the exact size; false = definitively gone/wrong size (404/410 or other size); null = unknown (429, network)
 async function headOk2(url, rawB64) { try { const r = await fetch(url, { method: "HEAD", headers: UA }); if (r.status === 404 || r.status === 410) return false; return r.ok ? Number(r.headers.get("content-length")) === rawB64 : null; } catch (e) { return null; } }
 async function headOk(url, size) {
+  if (String(url).includes("filebin.net")) {
+    try { const r = await fetch(url, { headers: { ...UA, Cookie: "verified=2024-05-24" } }); if (r.status === 404 || r.status === 410) return false; if (!r.ok) return null; const t = await r.text(); return t.length === b64len(size); } catch (e) { return null; }
+  }
   for (let a = 0; a < 3; a++) {
     try {
       const r = await fetch(url, { method: "HEAD", headers: UA });
@@ -218,7 +227,21 @@ function push(msg) {
             try {
               let url; while ((act[h] || 0) >= HOSTS[h].limit) await sleep(300); act[h] = (act[h] || 0) + 1;
               try { url = await HOSTS[h].up(b64, p.sha.slice(0, 10) + "_" + k); } finally { act[h]--; }
-              if ((await headOk(url, psize(p.size, k, pc))) === true) { e.pieces[k] = { h, url, at: Date.now() }; pace[h].gap = Math.max(3000, pace[h].gap / 2); ok = true; status.ok++; since++; }
+              if ((await headOk(url, psize(p.size, k, pc))) === true) {
+                e.pieces[k] = { h, url, at: Date.now() }; pace[h].gap = Math.max(3000, pace[h].gap / 2); ok = true; status.ok++; since++;
+                // نسخة تانية على هوست مختلف: الهدف إن كل جزء يبقى على هوستين على الأقل
+                const alt = order.find((x) => x !== h);
+                if (alt && !e.pieces[k].alt) {
+                  try {
+                    const w2 = pace[alt].next - Date.now(); if (w2 > 0) await sleep(Math.min(w2, 60000));
+                    pace[alt].next = Date.now() + pace[alt].gap;
+                    while ((act[alt] || 0) >= HOSTS[alt].limit) await sleep(300); act[alt] = (act[alt] || 0) + 1;
+                    let u2; try { u2 = await HOSTS[alt].up(b64, p.sha.slice(0, 10) + "_" + k + "_b"); } finally { act[alt]--; }
+                    if ((await headOk(u2, psize(p.size, k, pc))) === true) { e.pieces[k].alt = { h: alt, url: u2, at: Date.now() }; status.ok2 = (status.ok2 || 0) + 1; pace[alt].gap = Math.max(3000, pace[alt].gap / 2); }
+                    else throw new Error(alt + " size mismatch");
+                  } catch (er2) { const m2 = String(er2.message).slice(0, 50); pace[alt].gap = Math.min(600000, pace[alt].gap + 5000); pace[alt].next = Date.now() + pace[alt].gap; status.hostFail[alt] = (status.hostFail[alt] || 0) + 1; status.errs2 = status.errs2 || {}; status.errs2[m2] = (status.errs2[m2] || 0) + 1; }
+                }
+              }
               else throw new Error(h + " size mismatch");
             } catch (er) {
               const m = String(er.message).slice(0, 50);
@@ -240,7 +263,8 @@ function push(msg) {
   await doBundles();
   const have = parts.filter(complete);
   status.external = have.length; status.externalBytes = have.reduce((a, p) => a + p.size, 0);
-  const perHost = {}; let pieces = 0; for (const p of parts) { const e = state[p.sha]; if (!e) continue; const arr = e.url ? [e] : (e.pieces || []).filter(Boolean); for (const x of arr) { perHost[x.h] = (perHost[x.h] || 0) + 1; pieces++; } }
+  const perHost = {}; let pieces = 0, twoHosts = 0; for (const p of parts) { const e = state[p.sha]; if (!e) continue; const arr = e.url ? [e] : (e.pieces || []).filter(Boolean); for (const x of arr) { perHost[x.h] = (perHost[x.h] || 0) + 1; pieces++; if (x.alt) { perHost["alt:" + x.alt.h] = (perHost["alt:" + x.alt.h] || 0) + 1; twoHosts++; } } }
+  status.twoHosts = twoHosts; status.ok2 = status.ok2 || 0;
   status.perHost = perHost; status.pieces = pieces;
   status.publishedFirst = true;
   status.complete = have.length === parts.length; status.at = Date.now();
