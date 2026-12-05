@@ -185,6 +185,10 @@ function push(msg) {
     || (secWork[secOf(a.work)][a.work] - secWork[secOf(b.work)][b.work])
     || (secIdx[secOf(a.work)] - secIdx[secOf(b.work)])
     || ((isPub(b.work) ? 1 : 0) - (isPub(a.work) ? 1 : 0)));
+  // لفّة بين الأقسام: خد الجزء رقم 1 من كل قسم، بعدين رقم 2... فالترتيب جوه القسم بيفضل «الأقرب للاكتمال الأول»
+  // بس مفيش قسم بيقف مستني قسم تاني يخلص (ar_movie كان واقف 16 دقيقة بسبب الأولوية العامة).
+  { const rank = {}; for (const p of parts) { const s3 = secOf(p.work); rank[s3] = rank[s3] || 0; p._r = rank[s3]++; }
+    parts.sort((a, b) => (a._r - b._r) || (secIdx[secOf(a.work)] - secIdx[secOf(b.work)])); }
   const status = { at: Date.now(), total: parts.length, bytes: parts.reduce((a, p) => a + p.size, 0), hosts: names, ok: 0, reuploaded: 0, failed: 0, errs: {}, hostFail: {} };
   // 1) hourly liveness: HEAD every recorded link (single legacy link or pieces), forget dead ones
   const links = [];
