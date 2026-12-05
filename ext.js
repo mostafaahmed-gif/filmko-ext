@@ -71,18 +71,24 @@ async function getRelease0(t, tag) {
 
 async function tgDownload(bot, fileId, size, sha) {
   for (let a = 0; a < 4; a++) {
-    const g = await (await fetch(`https://api.telegram.org/bot${bot}/getFile?file_id=${encodeURIComponent(fileId)}`)).json();
-    if (!g.ok) {
-      const ra = g.parameters && g.parameters.retry_after;
-      if (ra) { await sleep(Math.min(60, ra) * 1000); continue; }
-      throw new Error("tg getFile: " + String(g.description || "").slice(0, 60));
+    try {
+      const g = await (await fetch(`https://api.telegram.org/bot${bot}/getFile?file_id=${encodeURIComponent(fileId)}`)).json();
+      if (!g.ok) {
+        const ra = g.parameters && g.parameters.retry_after;
+        if (ra) { await sleep(Math.min(60, ra) * 1000); continue; }
+        throw new Error("tg getFile: " + String(g.description || "").slice(0, 60));
+      }
+      const r = await fetch(`https://api.telegram.org/file/bot${bot}/${g.result.file_path}`);
+      if (!r.ok) { await sleep(2000 * (a + 1)); continue; }
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length !== size) throw new Error(`size ${buf.length} != ${size}`);
+      if (crypto.createHash("sha256").update(buf).digest("hex") !== sha) throw new Error("sha mismatch");
+      return buf;
+    } catch (e) {
+      const m = String(e && e.message || e);
+      if (/sha mismatch|^size /.test(m)) throw e;   // content problem, retry won't help
+      await sleep(1500 * (a + 1));
     }
-    const r = await fetch(`https://api.telegram.org/file/bot${bot}/${g.result.file_path}`);
-    if (!r.ok) { await sleep(2000 * (a + 1)); continue; }
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length !== size) throw new Error(`size ${buf.length} != ${size}`);
-    if (crypto.createHash("sha256").update(buf).digest("hex") !== sha) throw new Error("sha mismatch");
-    return buf;
   }
   throw new Error("tg download failed");
 }
