@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: aaaaaaaaaaaaaana-tech/filmko-backup-4
-          token: ${{ secrets.DATA_REPO_TOKEN }}
+          ssh-key: ${{ secrets.SSH_KEY }}
           path: priv
           fetch-depth: 0
       - run: node ../code/ext.js
