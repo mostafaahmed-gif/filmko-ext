@@ -164,10 +164,11 @@ function push(msg) {
   for (const p of parts) { const s2 = secOf(p.work); if (!(s2 in secIdx)) { secIdx[s2] = secOrder.length; secOrder.push(s2); } (secWork[s2] = secWork[s2] || {}); if (!(p.work in secWork[s2])) secWork[s2][p.work] = Object.keys(secWork[s2]).length; }
   // الترتيب: تقدم متساوي لكل قسم (عمل رقم 1 في كل قسم، ثم رقم 2...) والمنشور الأول جوه نفس الرتبة.
   // قبل كده المنشور كان بيسبق كل حاجة، فقسم كامل (fo_series) كان واقف في آخر الطابور.
-  parts.sort((a, b) => (secWork[secOf(a.work)][a.work] - secWork[secOf(b.work)][b.work])
-    || ((isPub(b.work) ? 1 : 0) - (isPub(a.work) ? 1 : 0))
+  // ترتيب على مستوى الجزء: جزء رقم 1 في كل الأقسام، ثم جزء رقم 2... فمفيش قسم بيقف مستني قسم تاني يخلص عمله
+  parts.sort((a, b) => ((a.i || 0) - (b.i || 0))
+    || (secWork[secOf(a.work)][a.work] - secWork[secOf(b.work)][b.work])
     || (secIdx[secOf(a.work)] - secIdx[secOf(b.work)])
-    || ((a.i || 0) - (b.i || 0)));
+    || ((isPub(b.work) ? 1 : 0) - (isPub(a.work) ? 1 : 0)));
   let state = {}; try { state = JSON.parse(fs.readFileSync("backups/ext-state.json", "utf8")); } catch (e) {}
   const status = { at: Date.now(), total: parts.length, bytes: parts.reduce((a, p) => a + p.size, 0), hosts: names, ok: 0, reuploaded: 0, failed: 0, errs: {}, hostFail: {} };
   // 1) hourly liveness: HEAD every recorded link (single legacy link or pieces), forget dead ones
