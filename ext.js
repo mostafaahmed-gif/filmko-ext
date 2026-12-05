@@ -10,6 +10,8 @@ const { execSync } = require("child_process");
 
 const BUDGET_MS = parseInt(process.env.EXT_BUDGET_MIN || "320", 10) * 60000;
 const CONC = parseInt(process.env.EXT_CONC || "10", 10);
+// أقل فاصل لكل هوست: بيحدد أقصى سرعة الرفع. filebin أسرع فبينزل 1.5 ثانية، pomf بيفضل 3.
+const FLOOR = { filebin: parseInt(process.env.EXT_FLOOR_FILEBIN || "1500", 10), pomf: parseInt(process.env.EXT_FLOOR_POMF || "3000", 10) };
 const T0 = Date.now();
 const UA = { "User-Agent": "filmko-mirror" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -243,7 +245,7 @@ function push(msg) {
               let url; while ((act[h] || 0) >= HOSTS[h].limit) await sleep(300); act[h] = (act[h] || 0) + 1;
               try { url = await HOSTS[h].up(b64, p.sha.slice(0, 10) + "_" + k); } finally { act[h]--; }
               if ((await headOk(url, psize(p.size, k, pc))) === true) {
-                e.pieces[k] = { h, url, at: Date.now() }; pace[h].gap = Math.max(3000, pace[h].gap / 2); ok = true; status.ok++; since++;
+                e.pieces[k] = { h, url, at: Date.now() }; pace[h].gap = Math.max(FLOOR[h] || 3000, pace[h].gap / 2); ok = true; status.ok++; since++;
                 // نسخة تانية على هوست مختلف: الهدف إن كل جزء يبقى على هوستين على الأقل
                 const alt = order.find((x) => x !== h);
                 if (alt && !e.pieces[k].alt) {
@@ -252,7 +254,7 @@ function push(msg) {
                     pace[alt].next = Date.now() + pace[alt].gap;
                     while ((act[alt] || 0) >= HOSTS[alt].limit) await sleep(300); act[alt] = (act[alt] || 0) + 1;
                     let u2; try { u2 = await HOSTS[alt].up(b64, p.sha.slice(0, 10) + "_" + k + "_b"); } finally { act[alt]--; }
-                    if ((await headOk(u2, psize(p.size, k, pc))) === true) { e.pieces[k].alt = { h: alt, url: u2, at: Date.now() }; status.ok2 = (status.ok2 || 0) + 1; pace[alt].gap = Math.max(3000, pace[alt].gap / 2); }
+                    if ((await headOk(u2, psize(p.size, k, pc))) === true) { e.pieces[k].alt = { h: alt, url: u2, at: Date.now() }; status.ok2 = (status.ok2 || 0) + 1; pace[alt].gap = Math.max(FLOOR[alt] || 3000, pace[alt].gap / 2); }
                     else throw new Error(alt + " size mismatch");
                   } catch (er2) { const m2 = String(er2.message).slice(0, 50); pace[alt].gap = Math.min(600000, pace[alt].gap + 5000); pace[alt].next = Date.now() + pace[alt].gap; status.hostFail[alt] = (status.hostFail[alt] || 0) + 1; status.errs2 = status.errs2 || {}; status.errs2[m2] = (status.errs2[m2] || 0) + 1; }
                 }
