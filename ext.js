@@ -175,7 +175,9 @@ function push(msg) {
   const LIVE_MAX = parseInt(process.env.EXT_LIVE_MAX || "150", 10);           // كام رابط يتفحص في التشغيل
   const LIVE_FRESH = (parseInt(process.env.EXT_LIVE_FRESH_HOURS || "6", 10)) * 3600000; // اللي اتفحص قريب ما يتفحصش تاني
   const freshCut = Date.now() - LIVE_FRESH;
-  links.sort((a, b) => chkOf(a) - chkOf(b));
+  const urlOf = (l) => String((l.k < 0 ? l.e.url : ((l.e.pieces[l.k] || {}).url)) || "");
+  const isFB = (l) => (urlOf(l).includes("filebin.net") ? 0 : 1); // روابط filebin بتموت بعد 6-7 أيام: تتفحص الأول
+  links.sort((a, b) => (isFB(a) - isFB(b)) || (chkOf(a) - chkOf(b)));
   const stale = links.filter((l) => chkOf(l) < freshCut); stale.length = Math.min(stale.length, LIVE_MAX);
   let i0 = 0;
   await Promise.all(Array.from({ length: 4 }, async () => { for (;;) { const l = stale[i0++]; if (!l) return;
