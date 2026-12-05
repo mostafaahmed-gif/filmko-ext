@@ -238,7 +238,9 @@ function push(msg) {
     for (;;) {
       if (stop || Date.now() - T0 > BUDGET_MS) { stop = true; return; }
       const p = todo[n++]; if (!p) return;
-      const first = names[parseInt(p.sha.slice(0, 4), 16) % names.length];
+      // الأساسي = الهوست الأقل انتظاراً (اللي مش بيرفض)، مش توزيع ثابت بالهاش:
+      // pomf بيرفض بـ429 كتير، والتوزيع الثابت كان بيدفع نص الأجزاء عليه فيضيع دورات على الرفض.
+      const first = names.slice().sort((x, y) => (pace[x].next - pace[y].next))[0];
       const order = names.filter((h) => !HOSTS[h].max || b64len(p.size) <= HOSTS[h].max).sort((x, y) => (x === first ? -1 : y === first ? 1 : 0));
       try {
         const buf = await tgDownload(bots[Math.min(p.bot, bots.length - 1)] || bots[0], p.file_id, p.size, p.sha);
